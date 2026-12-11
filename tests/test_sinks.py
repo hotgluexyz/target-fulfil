@@ -139,7 +139,12 @@ def test_transaction_resolves_its_bank_from_the_wallet_bookmark():
         {},
     )
 
-    assert payload == {"amount": "12.50", "fees": "0.00", "bank": "42"}
+    assert payload == {
+        "externalId": "txn-1",
+        "amount": "12.50",
+        "fees": "0.00",
+        "bank": "42",
+    }
 
 
 def test_transaction_uses_bank_created_before_a_state_checkpoint():
@@ -204,6 +209,7 @@ def fake_fulfil_api(monkeypatch):
             assert "id" not in request_data
             return SimpleNamespace(json=lambda: {"id": 42})
         assert "id" not in request_data[0]
+        assert "externalId" not in request_data[0]
         if endpoint == "/model/bank_statement_transaction":
             assert request_data[0]["bank"] == "42"
             assert request_data[0]["amount"] == "-98.76"
@@ -217,7 +223,16 @@ def fake_fulfil_api(monkeypatch):
 
 @pytest.mark.parametrize(
     "scenario",
-    ["new", "preexisting", "ambiguous", "snapshot", "snapshot-parent", "changed", "failed"],
+    [
+        "new",
+        "preexisting",
+        "ambiguous",
+        "snapshot",
+        "snapshot-parent",
+        "changed",
+        "failed",
+        "unrelated",
+    ],
 )
 def test_singer_bank_reuse_and_transaction_idempotency(
     tmp_path,
@@ -247,14 +262,14 @@ def test_singer_bank_reuse_and_transaction_idempotency(
     }
     transaction = {
         "externalId": "txn-1",
-        "transaction_id": "txn-1",
+        "transaction_id": "provider-txn-987",
         "bank_external_id": "wallet-usd",
         "amount": -98.76,
         "sequence": 1,
     }
     messages = []
     records = [("bank_accounts", bank), ("bank_statement_transactions", transaction)]
-    if scenario in {"snapshot-parent", "changed", "failed"}:
+    if scenario in {"snapshot-parent", "changed", "failed", "unrelated"}:
         records = records[1:]
     for stream, record in records:
         messages.extend(
@@ -276,7 +291,7 @@ def test_singer_bank_reuse_and_transaction_idempotency(
     writes = fake_fulfil_api.writes
     target = TargetFulfil(config={"access_key": "test-only"})
     target.incremental_target_state_path = str(tmp_path / "previous-state.json")
-    if scenario in {"changed", "failed"}:
+    if scenario in {"changed", "failed", "unrelated"}:
         (tmp_path / "previous-state.json").write_text(
             json.dumps(
                 {
@@ -284,9 +299,11 @@ def test_singer_bank_reuse_and_transaction_idempotency(
                         "bank_accounts": [{"externalId": "wallet-usd", "id": 42, "success": True}],
                         "bank_statement_transactions": [
                             {
-                                "externalId": "txn-1",
-                                "id": 99,
-                                "success": scenario == "changed",
+                                "externalId": "provider-txn-987"
+                                if scenario == "unrelated"
+                                else "txn-1",
+                                "id": 88,
+                                "success": scenario != "failed",
                                 "hash": "different-content",
                             },
                         ],
@@ -298,12 +315,13 @@ def test_singer_bank_reuse_and_transaction_idempotency(
     target.listen(io.StringIO("\n".join(json.dumps(row) for row in messages) + "\n"))
     state = target._latest_state  # noqa: SLF001 - actual SDK export state.
     transaction_state = state["bookmarks"]["bank_statement_transactions"][-1]
+    assert transaction_state["externalId"] == "txn-1"
     assert transaction_state["success"] is (scenario != "ambiguous")
     if scenario == "ambiguous":
         assert not writes
         assert "Multiple Fulfil banks" in state["bookmarks"]["bank_accounts"][-1]["error"]
     else:
-        assert str(transaction_state["id"]) == "99"
+        assert str(transaction_state["id"]) == ("88" if scenario == "changed" else "99")
     if scenario in {"new", "preexisting", "snapshot"}:
         assert str(state["bookmarks"]["bank_accounts"][-1]["id"]) == "42"
         assert state["summary"]["bank_accounts"]["existing"] == (scenario == "preexisting")

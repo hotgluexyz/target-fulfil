@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from typing import ClassVar
 
 from target_fulfil.client import FulfilRecordSink
 
@@ -78,14 +79,15 @@ class BankStatementTransactionsSink(FulfilRecordSink):
 
     name = "bank_statement_transactions"
     endpoint = "/model/bank_statement_transaction"
+    # Retain the SDK bookmark key through preprocessing, but strip it from API payloads.
+    allows_externalid: ClassVar[list[str]] = [name]
 
     def preprocess_record(self, record: dict, context: dict) -> dict:
         record = dict(record)
-        record.pop("externalId", None)
         record.pop("external_id", None)
         record.pop("metadata", None)
         if record.get("id") or self.state_id_for_external_id(
-            self.name, record.get("transaction_id")
+            self.name, record.get("externalId") or record.get("externalid")
         ):
             return record
         bank_external_id = record.pop("bank_external_id")
@@ -109,11 +111,12 @@ class BankStatementTransactionsSink(FulfilRecordSink):
     def upsert_record(self, record: dict, context: dict):
         record = dict(record)
         existing_id = record.pop("id", None) or self.state_id_for_external_id(
-            self.name, record.get("transaction_id")
+            self.name, record.get("externalId") or record.get("externalid")
         )
         if existing_id:
             return str(existing_id), True, {"existing": True}
         record.pop("externalId", None)
+        record.pop("externalid", None)
         record.pop("external_id", None)
         response = self.request_api("POST", self.endpoint, request_data=[record])
         return response.json()[0]["id"], True, {}

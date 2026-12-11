@@ -14,8 +14,10 @@ existing bank ID records the wallet's `externalId` → Fulfil ID association in
 target state for Hotglue's InputId/RemoteId snapshots. The source-stable
 `externalId` is never sent to Fulfil.
 
-Bank IDs injected by the SDK from snapshots are honored for updates rather than
-creating another bank. Transactions with a snapshot ID or successful bookmark
+Existing banks are reused without updates, whether identified by the SDK's
+snapshot ID, a successful bookmark, or the company/GL/currency lookup. The target
+preserves their names, numbers, and other bank fields even if the ETL sends
+different values. Transactions with a snapshot ID or successful bookmark
 are skipped, including when their content changes; failed prior records remain
 retryable. This protection depends on retaining the target snapshots/state and
 does not guarantee deduplication after lost transaction state, concurrent jobs,

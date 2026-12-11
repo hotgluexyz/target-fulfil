@@ -57,22 +57,15 @@ class BankAccountsSink(FulfilRecordSink):
                     "and currency. Resolve the duplicate banks before importing."
                 )
             if matches:
-                record_id = matches[0]["id"]
-                self.created_bank_ids[external_id] = str(record_id)
-                return record_id, True, {"existing": True}
+                existing_id = matches[0]["id"]
         if existing_id:
-            response = self.request_api(
-                "PUT", f"{self.endpoint}/{existing_id}", request_data=record
-            )
-            record_id = response.json().get("id", existing_id)
-            updates = {"is_updated": True}
-        else:
-            response = self.request_api("POST", self.endpoint, request_data=[record])
-            record_id = response.json()[0]["id"]
-            updates = {}
+            self.created_bank_ids[external_id] = str(existing_id)
+            return str(existing_id), True, {"existing": True}
 
+        response = self.request_api("POST", self.endpoint, request_data=[record])
+        record_id = response.json()[0]["id"]
         self.created_bank_ids[external_id] = str(record_id)
-        return record_id, True, updates
+        return record_id, True, {}
 
 
 class BankStatementTransactionsSink(FulfilRecordSink):

@@ -61,8 +61,8 @@ class FulfilRecordSink(FulfilSink, HotglueSink):
 
     def state_id_for_external_id(self, stream: str, external_id: str) -> str | None:
         """Return the Fulfil ID previously emitted for a stable source ID."""
-        state = self.latest_state or self._target._latest_state or {}
-        for bookmark in state.get("bookmarks", {}).get(stream, []):
-            if bookmark.get("success") and bookmark.get("externalId") == external_id:
-                return bookmark.get("id")
+        for state in (self.latest_state, self._target._latest_state):
+            for bookmark in (state or {}).get("bookmarks", {}).get(stream, []):
+                if bookmark.get("success") and bookmark.get("externalId") == external_id:
+                    return bookmark.get("id")
         return None

@@ -50,11 +50,12 @@ def test_request_urls_include_api_version_once(config, workspace, sink_class, en
     assert sink.url(endpoint) == f"{workspace}/api/v2{path}"
 
 
-def test_bank_account_updates_the_record_saved_for_its_wallet():
+@pytest.mark.parametrize("id_source", ["bookmark", "injected"])
+def test_bank_account_reuses_the_record_saved_for_its_wallet(id_source):
     state = {
         "bookmarks": {"bank_accounts": [{"success": True, "externalId": "wallet-usd", "id": "42"}]}
     }
-    sink = make_sink(BankAccountsSink, state)
+    sink = make_sink(BankAccountsSink, state if id_source == "bookmark" else {})
     sent = {}
     sink.request_api = lambda method, endpoint, request_data: (
         sent.update(method=method, endpoint=endpoint, payload=request_data)
@@ -66,16 +67,13 @@ def test_bank_account_updates_the_record_saved_for_its_wallet():
             "externalId": "wallet-usd",
             "wallet_external_id": "wallet-usd",
             "name": "Airwallex USD",
+            **({"id": "42"} if id_source == "injected" else {}),
         },
         {},
     )
 
-    assert (record_id, success, updates) == ("42", True, {"is_updated": True})
-    assert sent == {
-        "method": "PUT",
-        "endpoint": "/model/bank/42",
-        "payload": {"name": "Airwallex USD"},
-    }
+    assert (record_id, success, updates) == ("42", True, {"existing": True})
+    assert sent == {}
 
 
 def test_bank_account_removes_hotglue_metadata_and_resolves_currency():
@@ -324,7 +322,11 @@ def test_singer_bank_reuse_and_transaction_idempotency(
         assert str(transaction_state["id"]) == ("88" if scenario == "changed" else "99")
     if scenario in {"new", "preexisting", "snapshot"}:
         assert str(state["bookmarks"]["bank_accounts"][-1]["id"]) == "42"
-        assert state["summary"]["bank_accounts"]["existing"] == (scenario == "preexisting")
+        assert state["summary"]["bank_accounts"]["existing"] == (
+            scenario in {"preexisting", "snapshot"}
+        )
+        assert state["summary"]["bank_accounts"]["updated"] == 0
+    assert not any(endpoint.startswith("/model/bank/") for _, endpoint, _ in writes)
     if scenario in {"snapshot", "changed"}:
         assert not any(endpoint == "/model/bank_statement_transaction" for _, endpoint, _ in writes)
     elif scenario != "ambiguous":

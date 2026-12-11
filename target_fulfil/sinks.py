@@ -37,9 +37,10 @@ class BankAccountsSink(FulfilRecordSink):
                 "GET",
                 self.endpoint,
                 params={
+                    # Fulfil searches relation names for strings; widget IDs must be numeric.
                     "filter": json.dumps(
                         [
-                            [field, "=", record[field]]
+                            [field, "=", int(record[field])]
                             for field in ("company", "account", "currency")
                         ]
                     ),

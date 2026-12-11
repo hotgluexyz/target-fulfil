@@ -255,9 +255,9 @@ def test_singer_bank_reuse_and_transaction_idempotency(
     bank = {
         "externalId": "wallet-usd",
         "wallet_external_id": "wallet-usd",
-        "company": 7,
-        "account": 617,
-        "currency": 143,
+        "company": "7",
+        "account": "617",
+        "currency": "143",
         "name": "Airwallex USD",
     }
     transaction = {
